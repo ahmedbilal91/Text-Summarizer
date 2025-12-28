@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+transformers
+torch
+pdfplumber
+newspaper3k
+pydantic
+python-docx
+lxml_html_clean
