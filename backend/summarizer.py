@@ -53,6 +53,23 @@ def _count_tokens(text: str) -> int:
         return max(1, int(len(text.split()) * 1.3))
 
 
+def _ensure_valid_text(text: str) -> None:
+    """Raise a ValueError if text is too short or nonsensical."""
+    t = (text or "").strip()
+    if not t:
+        raise ValueError("No readable text found")
+    if len(t) < 50:
+        raise ValueError("Text must be at least 50 characters long")
+    if not re.search(r"[a-zA-Z0-9]", t):
+        raise ValueError("Text must contain meaningful content (letters or numbers)")
+    words = re.findall(r"\b\w+\b", t)
+    if len(words) < 10:
+        raise ValueError("Not enough words to summarize")
+    vowel_words = [w for w in words if re.search(r"[aeiouAEIOU]", w)]
+    if len(words) and (len(vowel_words) / len(words)) < 0.6:
+        raise ValueError("Text appears nonsensical; please provide clearer content")
+
+
 # ============================================================================
 # INPUT CLEANING (removes extraction artifacts only)
 # ============================================================================
@@ -357,16 +374,31 @@ def summarize_url(url: str, length: str = "medium") -> str:
         article = Article(url)
         article.download()
         article.parse()
-        
-        if not article.text or not article.text.strip():
-            raise ValueError("No readable text found at the provided URL")
-        
-        return summarize_text(article.text, length=length)
+        text = article.text or ""
+        _ensure_valid_text(text)
+        return summarize_text(text, length=length)
     
     except ValueError:
         raise
     except Exception as e:
-        raise RuntimeError(f"Failed to process URL: {e}")
+        error_str = str(e).lower()
+        # Handle common URL errors with user-friendly messages
+        if "failed to resolve" in error_str or "nameresolutionerror" in error_str or "getaddrinfo failed" in error_str:
+            raise ValueError("Invalid URL or domain does not exist. Please check the URL and try again.")
+        elif "connectionerror" in error_str or "connection" in error_str:
+            raise ValueError("Could not connect to the URL. Please check your internet connection or try a different URL.")
+        elif "timeout" in error_str:
+            raise ValueError("The URL took too long to respond. Please try again or use a different URL.")
+        elif "ssl" in error_str or "certificate" in error_str:
+            raise ValueError("Security certificate error. The website may not be secure or accessible.")
+        elif "403" in error_str or "forbidden" in error_str:
+            raise ValueError("Access forbidden. The website is blocking automated access.")
+        elif "404" in error_str or "not found" in error_str:
+            raise ValueError("The webpage was not found (404). Please check the URL.")
+        elif "timed out" in error_str:
+            raise ValueError("Connection timed out. The website may be down or unreachable.")
+        else:
+            raise ValueError(f"Could not access the URL. Please verify the URL is correct and the webpage is accessible.")
 
 
 def summarize_pdf(file_path: str, length: str = "medium") -> str:
@@ -381,10 +413,7 @@ def summarize_pdf(file_path: str, length: str = "medium") -> str:
                     text_parts.append(page_text)
         
         full_text = "\n".join(text_parts)
-        
-        if not full_text or not full_text.strip():
-            raise ValueError("PDF contains no readable text")
-        
+        _ensure_valid_text(full_text)
         return summarize_text(full_text, length=length)
     
     except ValueError:

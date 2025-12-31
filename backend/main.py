@@ -6,6 +6,7 @@ import tempfile
 import os
 from pathlib import Path
 import uuid
+import re
 try:
     import docx
 except Exception:
@@ -17,10 +18,27 @@ class TextInput(BaseModel):
     text: str
     length: str = "medium"  # short, medium, long
 
+def validate_content(content: str) -> None:
+    """Validate that content meets minimum requirements and isn't gibberish."""
+    text = content.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Content is empty")
+    if len(text) < 50:
+        raise HTTPException(status_code=400, detail="Content must be at least 50 characters long")
+    if not re.search(r"[a-zA-Z0-9]", text):
+        raise HTTPException(status_code=400, detail="Content must contain meaningful text (letters or numbers)")
+
+    words = re.findall(r"\b\w+\b", text)
+    if len(words) < 10:
+        raise HTTPException(status_code=400, detail="Please provide at least 10 words of content")
+
+    vowel_words = [w for w in words if re.search(r"[aeiouAEIOU]", w)]
+    if len(words) and (len(vowel_words) / len(words)) < 0.6:
+        raise HTTPException(status_code=400, detail="Text appears nonsensical; please provide clearer content")
+
 @app.post("/api/summarize")
 async def summarize(input: TextInput):
-    if not input.text.strip():
-        raise HTTPException(status_code=400, detail="Text is required")
+    validate_content(input.text)
     try:
         summary = summarize_text(
             input.text,
@@ -35,13 +53,23 @@ async def summarize(input: TextInput):
 async def summarize_from_url(url: str = Form(...), length: str = Form("medium")):
     if not url or not url.strip():
         raise HTTPException(status_code=400, detail="URL is required")
+    
+    # Basic URL format validation
+    url = url.strip()
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="URL must start with http:// or https://")
+    
     try:
-        summary = summarize_url(url.strip(), length=length)
+        summary = summarize_url(url, length=length)
         return {"summary": summary}
+    except HTTPException:
+        raise
     except ValueError as e:
+        # User-friendly errors from summarizer
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"URL summarization failed: {e}")
+        # Catch-all for unexpected errors
+        raise HTTPException(status_code=500, detail="Failed to process the URL. Please try a different URL or check if the webpage is accessible.")
 
 @app.post("/api/summarize-file")
 async def summarize_from_file(file: UploadFile = File(...), length: str = Form("medium")):
@@ -56,11 +84,22 @@ async def summarize_from_file(file: UploadFile = File(...), length: str = Form("
             shutil.copyfileobj(file.file, f)
 
         if ext == ".pdf":
+            # Extract text from PDF to validate before summarizing
+            text_parts = []
+            import pdfplumber
+            with pdfplumber.open(temp_path) as pdf:
+                for page in pdf.pages:
+                    page_text = page.extract_text()
+                    if page_text:
+                        text_parts.append(page_text)
+            full_text = "\n".join(text_parts)
+            validate_content(full_text)
             summary = summarize_pdf(temp_path, length=length)
             return {"summary": summary}
         elif ext == ".txt":
             with open(temp_path, "r", encoding="utf-8", errors="ignore") as tf:
                 text = tf.read()
+            validate_content(text)
             summary = summarize_text(text, length=length)
             return {"summary": summary}
         elif ext == ".docx":
@@ -76,10 +115,11 @@ async def summarize_from_file(file: UploadFile = File(...), length: str = Form("
                     if para.text:
                         full_text.append(para.text)
                 text = "\n".join(full_text)
-                if not text.strip():
-                    raise HTTPException(status_code=400, detail=".docx file has no readable text content")
+                validate_content(text)
                 summary = summarize_text(text, length=length)
                 return {"summary": summary}
+            except HTTPException:
+                raise
             except Exception as e:
                 # Return a user-facing error instead of a generic 500 for common docx issues.
                 raise HTTPException(status_code=400, detail=f"Failed to read .docx: {e}")

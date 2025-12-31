@@ -13,6 +13,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [length, setLength] = useState("medium");
   const [history, setHistory] = useState([]);
+  const [error, setError] = useState("");
 
   const countWords = (str) => {
     return str.trim().split(/\s+/).filter(word => word.length > 0).length;
@@ -22,16 +23,39 @@ export default function App() {
   const summaryWordCount = countWords(summary);
 
   const handleSummarize = async () => {
-    if (inputType === "text" && !text.trim()) {
-      alert("Please enter some text!");
-      return;
+    setError(""); // Clear previous errors
+    
+    if (inputType === "text") {
+      if (!text.trim()) {
+        setError("Please enter some text!");
+        return;
+      }
+      if (text.trim().length < 50) {
+        setError("Please enter at least 50 characters of text!");
+        return;
+      }
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      if (words.length < 10) {
+        setError("Please enter at least 10 words of meaningful text!");
+        return;
+      }
+      // Check if input is just punctuation/special characters
+      if (!/[a-zA-Z0-9]/.test(text)) {
+        setError("Please enter meaningful text content!");
+        return;
+      }
+      const vowelWords = words.filter(w => /[aeiouAEIOU]/.test(w));
+      if (vowelWords.length / words.length < 0.6) {
+        setError("Text looks gibberish. Please provide clearer content.");
+        return;
+      }
     }
     if (inputType === "url" && !url.trim()) {
-      alert("Please enter a URL!");
+      setError("Please enter a URL!");
       return;
     }
     if (inputType === "file" && !file) {
-      alert("Please select a file!");
+      setError("Please select a file!");
       return;
     }
 
@@ -46,7 +70,7 @@ export default function App() {
       setHistory([result, ...history]);
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.detail || "Something went wrong!");
+      setError(err.response?.data?.detail || "Something went wrong!");
     }
     setLoading(false);
   };
@@ -69,7 +93,10 @@ export default function App() {
                 type="radio"
                 value="text"
                 checked={inputType === "text"}
-                onChange={() => setInputType("text")}
+                onChange={() => {
+                  setInputType("text");
+                  setError(""); // Clear error on input type change
+                }}
               />
               <span className="radio-label">📝 Text</span>
             </label>
@@ -78,7 +105,10 @@ export default function App() {
                 type="radio"
                 value="url"
                 checked={inputType === "url"}
-                onChange={() => setInputType("url")}
+                onChange={() => {
+                  setInputType("url");
+                  setError(""); // Clear error on input type change
+                }}
               />
               <span className="radio-label">🔗 URL</span>
             </label>
@@ -87,7 +117,10 @@ export default function App() {
                 type="radio"
                 value="file"
                 checked={inputType === "file"}
-                onChange={() => setInputType("file")}
+                onChange={() => {
+                  setInputType("file");
+                  setError(""); // Clear error on input type change
+                }}
               />
               <span className="radio-label">📄 File</span>
             </label>
@@ -99,7 +132,10 @@ export default function App() {
                 <textarea
                   rows="12"
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    setError(""); // Clear error on input change
+                  }}
                   placeholder="Paste your article, essay, or any text here..."
                   className="text-input"
                 />
@@ -114,7 +150,10 @@ export default function App() {
                 <input
                   type="text"
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => {
+                    setUrl(e.target.value);
+                    setError(""); // Clear error on input change
+                  }}
                   placeholder="https://example.com/article"
                   className="url-input"
                 />
@@ -128,7 +167,10 @@ export default function App() {
                   <input
                     type="file"
                     accept=".pdf,.txt,.docx"
-                    onChange={(e) => setFile(e.target.files[0])}
+                    onChange={(e) => {
+                      setFile(e.target.files[0]);
+                      setError(""); // Clear error on file selection
+                    }}
                     className="file-input-hidden"
                   />
                   <div className="file-upload-box">
@@ -186,6 +228,13 @@ export default function App() {
               )}
             </button>
           </div>
+
+          {error && (
+            <div className="error-message">
+              <span className="error-icon">⚠️</span>
+              <span>{error}</span>
+            </div>
+          )}
         </div>
       </div>
 

@@ -325,6 +325,29 @@
 }
 
 /* ============================================
+   Error Message
+   ============================================ */
+
+.error-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 15px 20px;
+  background: #fee;
+  border-left: 4px solid #dc3545;
+  border-radius: 8px;
+  color: #721c24;
+  font-size: 0.95rem;
+  animation: slideDown 0.3s ease-out;
+}
+
+.error-icon {
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+/* ============================================
    Summary Card
    ============================================ */
 
@@ -468,6 +491,17 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
